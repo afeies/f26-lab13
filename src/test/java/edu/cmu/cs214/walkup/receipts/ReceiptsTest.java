@@ -4,10 +4,12 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.charset.StandardCharsets;
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ReceiptsTest {
@@ -33,5 +35,17 @@ class ReceiptsTest {
         assertEquals("wr-1a2b3c4d.txt", fileName);
         assertEquals("Ana\nWean 5202\n",
                 new String(receipts.read(fileName), StandardCharsets.UTF_8));
+    }
+
+    @Test
+    void readRefusesNamesOutsideItsDirectory() throws Exception {
+        Path dir = tmp.resolve("receipts");
+        Files.writeString(tmp.resolve("secret.txt"), "not a receipt");
+        Receipts receipts = new Receipts(dir.toString());
+
+        assertThrows(IOException.class, () -> receipts.read("../secret.txt"));
+        assertThrows(IOException.class, () -> receipts.read("sub/../../secret.txt"));
+        assertThrows(IOException.class,
+                () -> receipts.read(tmp.resolve("secret.txt").toString()));
     }
 }

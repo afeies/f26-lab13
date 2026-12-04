@@ -3,8 +3,8 @@ package edu.cmu.cs214.walkup.receipts;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
-import java.nio.file.Paths;
 
 /**
  * Receipt files for the kiosk printers. After a booking the service writes a
@@ -20,12 +20,12 @@ public final class Receipts {
     /** Environment variable naming the receipt directory. */
     public static final String DIR_VARIABLE = "RECEIPT_DIR";
 
-    private final String dir;
+    private final Path dir;
 
     /** Receipts kept in {@code dir}, which is created if it does not exist. */
     public Receipts(String dir) throws IOException {
-        this.dir = dir;
-        Files.createDirectories(Path.of(dir));
+        this.dir = Path.of(dir).toAbsolutePath().normalize();
+        Files.createDirectories(this.dir);
     }
 
     /** Receipts kept in {@code RECEIPT_DIR}, or in {@code receipts} if unset. */
@@ -37,12 +37,29 @@ public final class Receipts {
     /** Writes the receipt for one request and returns its file name. */
     public String write(String requestId, String text) throws IOException {
         String fileName = requestId + ".txt";
-        Files.writeString(Paths.get(dir, fileName), text, StandardCharsets.UTF_8);
+        Files.writeString(resolve(fileName), text, StandardCharsets.UTF_8);
         return fileName;
     }
 
-    /** Reads the receipt file the printer asks for. */
+    /**
+     * Reads the receipt file the printer asks for. {@code fileName} comes from
+     * the request URL, so a name that would resolve anywhere but directly
+     * inside the receipt directory (for example {@code ../pom.xml} or an
+     * absolute path) is treated as a receipt that does not exist.
+     */
     public byte[] read(String fileName) throws IOException {
-        return Files.readAllBytes(Paths.get(dir, fileName));
+        return Files.readAllBytes(resolve(fileName));
+    }
+
+    /**
+     * The path of {@code fileName} in the receipt directory, refusing any name
+     * that would land outside it.
+     */
+    private Path resolve(String fileName) throws NoSuchFileException {
+        Path file = dir.resolve(fileName).normalize();
+        if (!dir.equals(file.getParent())) {
+            throw new NoSuchFileException(fileName);
+        }
+        return file;
     }
 }
